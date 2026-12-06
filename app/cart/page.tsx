@@ -2,11 +2,13 @@
 
 import Image from "next/image"
 import Link from "next/link"
-import { Trash2, Plus, Minus, ShoppingBag, ArrowLeft } from "lucide-react"
+import { useState } from "react"
+import { Trash2, Plus, Minus, ShoppingBag, ArrowLeft, CreditCard, MessageCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { useCart } from "@/lib/cart-context"
 import { useLanguage } from "@/lib/language-context"
 import { toPEN } from "@/lib/products"
+import { US_SHIPPING, type Fulfillment } from "@/lib/checkout-config"
 
 const WHATSAPP_NUMBER = "12035367236"
 
@@ -14,6 +16,31 @@ export default function CartPage() {
   const { items, removeItem, updateQuantity, clearCart, totalItems, totalPrice, totalPricePEN } = useCart()
   const { language } = useLanguage()
   const showPEN = language === "es"
+  const [fulfillment, setFulfillment] = useState<Fulfillment>("pickup")
+  const [cardLoading, setCardLoading] = useState(false)
+  const [cardError, setCardError] = useState<string | null>(null)
+
+  const handleCardCheckout = async () => {
+    setCardLoading(true)
+    setCardError(null)
+    try {
+      const res = await fetch("/api/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fulfillment,
+          language,
+          items: items.map((i) => ({ id: i.id, quantity: i.quantity })),
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok || !data.url) throw new Error(data.error ?? "Checkout failed")
+      window.location.href = data.url
+    } catch (e) {
+      setCardError(e instanceof Error ? e.message : "Checkout failed")
+      setCardLoading(false)
+    }
+  }
 
   const handleWhatsAppCheckout = () => {
     const lines = items.map(
@@ -21,7 +48,9 @@ export default function CartPage() {
     )
     const total = showPEN ? toPEN(totalPricePEN) : `$${totalPrice.toFixed(2)}`
     const message = [
-      "Hi! I'd like to place an order for pickup in Huaraz:",
+      showPEN
+        ? "¡Hola! Quisiera hacer un pedido para recoger en Huaraz (pago al recoger o con Yape):"
+        : "Hi! I'd like to place an order for pickup in Huaraz (I'll pay in person or with Yape):",
       "",
       ...lines,
       "",
@@ -140,18 +169,74 @@ export default function CartPage() {
               {showPEN ? toPEN(totalPricePEN) : `$${totalPrice.toFixed(2)}`}
             </span>
           </div>
-          <p className="text-xs mb-6 opacity-40 font-display" style={{ color: "#F7F2E4" }}>
-            Pickup in Huaraz — we'll confirm via WhatsApp
-          </p>
+          {/* Pay online by card (USD) */}
+          <div className="mt-6 rounded-xl p-4" style={{ backgroundColor: "rgba(247,242,228,0.08)" }}>
+            <p className="font-display font-bold text-sm mb-3" style={{ color: "#F7F2E4" }}>
+              {showPEN ? "Pagar ahora con tarjeta" : "Pay now by card"}
+            </p>
+            <div className="grid grid-cols-2 gap-2 mb-3" role="radiogroup">
+              {([
+                ["pickup", showPEN ? "Recojo en Huaraz" : "Pickup in Huaraz", showPEN ? "Gratis" : "Free"],
+                ["ship", showPEN ? "Envío en EE. UU." : "Ship within the US", `+$${(US_SHIPPING.amountCents / 100).toFixed(2)}`],
+              ] as const).map(([value, label, note]) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={fulfillment === value}
+                  onClick={() => setFulfillment(value)}
+                  className="rounded-lg px-3 py-2 text-left transition-colors"
+                  style={{
+                    border: `1.5px solid ${fulfillment === value ? "#f5c200" : "rgba(247,242,228,0.25)"}`,
+                    color: "#F7F2E4",
+                  }}
+                >
+                  <span className="block font-display font-bold text-sm">{label}</span>
+                  <span className="block text-xs opacity-60">{note}</span>
+                </button>
+              ))}
+            </div>
+            <Button
+              size="lg"
+              className="w-full font-display font-bold text-base rounded-full"
+              style={{ backgroundColor: "#f5c200", color: "#0d3320" }}
+              onClick={handleCardCheckout}
+              disabled={cardLoading}
+            >
+              <CreditCard className="w-4 h-4 mr-2" />
+              {cardLoading ? (showPEN ? "Redirigiendo…" : "Redirecting…") : showPEN ? "Pagar con tarjeta" : "Pay by card"}
+            </Button>
+            <p className="text-xs mt-2 opacity-50 font-display" style={{ color: "#F7F2E4" }}>
+              {showPEN
+                ? `Se cobra en dólares (total $${totalPrice.toFixed(2)}${fulfillment === "ship" ? " + envío" : ""}).`
+                : `Charged in USD${fulfillment === "ship" ? " plus shipping and any sales tax" : ""}.`}
+            </p>
+            {cardError && (
+              <p className="text-xs mt-2 font-display" style={{ color: "#f5a58a" }}>{cardError}</p>
+            )}
+          </div>
 
-          <Button
-            size="lg"
-            className="w-full font-display font-bold text-base rounded-full"
-            style={{ backgroundColor: "#f5c200", color: "#0d3320" }}
-            onClick={handleWhatsAppCheckout}
-          >
-            Order via WhatsApp
-          </Button>
+          {/* Order now, pay later via WhatsApp */}
+          <div className="mt-4 rounded-xl p-4" style={{ backgroundColor: "rgba(247,242,228,0.08)" }}>
+            <p className="font-display font-bold text-sm mb-1" style={{ color: "#F7F2E4" }}>
+              {showPEN ? "O pide por WhatsApp" : "Or order on WhatsApp"}
+            </p>
+            <p className="text-xs mb-3 opacity-50 font-display" style={{ color: "#F7F2E4" }}>
+              {showPEN
+                ? "Recojo en Huaraz. Paga al recoger o con Yape."
+                : "Pickup in Huaraz. Pay in person or with Yape."}
+            </p>
+            <Button
+              size="lg"
+              variant="outline"
+              className="w-full font-display font-bold text-base rounded-full bg-transparent"
+              style={{ borderColor: "#f5c200", color: "#f5c200" }}
+              onClick={handleWhatsAppCheckout}
+            >
+              <MessageCircle className="w-4 h-4 mr-2" />
+              {showPEN ? "Pedir por WhatsApp" : "Order via WhatsApp"}
+            </Button>
+          </div>
 
           <button
             onClick={clearCart}
