@@ -32,6 +32,7 @@ Project → Settings → Environment Variables:
 | `STRIPE_WEBHOOK_SECRET` | test endpoint's `whsec_…` | live endpoint's `whsec_…` |
 | `STRIPE_TAX_ENABLED` | `true` after Tax setup | `true` after Tax setup |
 | `NEXT_PUBLIC_SITE_URL` | (leave empty) | `https://pouchamama.com` |
+| `INVENTORY_URL` / `INVENTORY_TOKEN` | see INVENTORY_SETUP.md | same |
 
 Never commit keys to the repo.
 

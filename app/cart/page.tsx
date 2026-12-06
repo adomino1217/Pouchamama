@@ -2,7 +2,7 @@
 
 import Image from "next/image"
 import Link from "next/link"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Trash2, Plus, Minus, ShoppingBag, ArrowLeft, CreditCard, MessageCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { useCart } from "@/lib/cart-context"
@@ -19,6 +19,40 @@ export default function CartPage() {
   const [fulfillment, setFulfillment] = useState<Fulfillment>("pickup")
   const [cardLoading, setCardLoading] = useState(false)
   const [cardError, setCardError] = useState<string | null>(null)
+
+  // Availability per location from the inventory sheet (null = no limit).
+  const [availability, setAvailability] = useState<Record<string, { us: number | null; peru: number | null }>>({})
+  const idsKey = items.map((i) => i.id).sort().join(",")
+  useEffect(() => {
+    if (!idsKey) return
+    fetch(`/api/availability?ids=${encodeURIComponent(idsKey)}`)
+      .then((r) => r.json())
+      .then((d) => setAvailability(d.items ?? {}))
+      .catch(() => {})
+  }, [idsKey])
+
+  const limitFor = (id: string, loc: "us" | "peru") => {
+    const v = availability[id]?.[loc]
+    return v === undefined || v === null ? Infinity : v
+  }
+  const problemsFor = (loc: "us" | "peru") => items.filter((i) => i.quantity > limitFor(i.id, loc))
+  const cardLocation = fulfillment === "ship" ? "us" : "peru"
+  const cardProblems = problemsFor(cardLocation)
+  const peruProblems = problemsFor("peru")
+  const itemNote = (id: string, qty: number) => {
+    const notes: string[] = []
+    for (const loc of ["peru", "us"] as const) {
+      const max = limitFor(id, loc)
+      if (qty <= max) continue
+      const where = loc === "us" ? (showPEN ? "envío en EE. UU." : "US shipping") : showPEN ? "Huaraz" : "Huaraz pickup"
+      notes.push(
+        max === 0
+          ? showPEN ? `No disponible para ${where}` : `Not available for ${where}`
+          : showPEN ? `Solo ${max} para ${where}` : `Only ${max} left for ${where}`,
+      )
+    }
+    return notes.join(" · ")
+  }
 
   const handleCardCheckout = async () => {
     setCardLoading(true)
@@ -118,6 +152,11 @@ export default function CartPage() {
                 <p className="font-display text-sm mt-1 opacity-60" style={{ color: "#0d3320" }}>
                   {showPEN ? toPEN(item.pricePEN) : `$${item.price.toFixed(2)}`} each
                 </p>
+                {itemNote(item.id, item.quantity) && (
+                  <p className="font-display text-xs mt-1" style={{ color: "#C13B0A" }}>
+                    {itemNote(item.id, item.quantity)}
+                  </p>
+                )}
               </div>
 
               {/* Quantity stepper */}
@@ -201,7 +240,7 @@ export default function CartPage() {
               className="w-full font-display font-bold text-base rounded-full"
               style={{ backgroundColor: "#f5c200", color: "#0d3320" }}
               onClick={handleCardCheckout}
-              disabled={cardLoading}
+              disabled={cardLoading || cardProblems.length > 0}
             >
               <CreditCard className="w-4 h-4 mr-2" />
               {cardLoading ? (showPEN ? "Redirigiendo…" : "Redirecting…") : showPEN ? "Pagar con tarjeta" : "Pay by card"}
@@ -211,6 +250,13 @@ export default function CartPage() {
                 ? `Se cobra en dólares (total $${totalPrice.toFixed(2)}${fulfillment === "ship" ? " + envío" : ""}).`
                 : `Charged in USD${fulfillment === "ship" ? " plus shipping and any sales tax" : ""}.`}
             </p>
+            {cardProblems.length > 0 && (
+              <p className="text-xs mt-2 font-display" style={{ color: "#f5a58a" }}>
+                {showPEN
+                  ? `Ajusta o quita: ${cardProblems.map((i) => i.name).join(", ")}`
+                  : `Adjust or remove: ${cardProblems.map((i) => i.name).join(", ")}`}
+              </p>
+            )}
             {cardError && (
               <p className="text-xs mt-2 font-display" style={{ color: "#f5a58a" }}>{cardError}</p>
             )}
@@ -232,6 +278,7 @@ export default function CartPage() {
               className="w-full font-display font-bold text-base rounded-full bg-transparent"
               style={{ borderColor: "#f5c200", color: "#f5c200" }}
               onClick={handleWhatsAppCheckout}
+              disabled={peruProblems.length > 0}
             >
               <MessageCircle className="w-4 h-4 mr-2" />
               {showPEN ? "Pedir por WhatsApp" : "Order via WhatsApp"}

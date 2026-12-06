@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import type Stripe from "stripe"
 import { getStripe } from "@/lib/stripe"
+import { decrementStock, locationFor } from "@/lib/inventory"
 
 export const runtime = "nodejs"
 
@@ -44,8 +45,20 @@ export async function POST(req: Request) {
 async function recordPaidOrder(sessionId: string) {
   // Stripe can send the same event twice, so keep anything added here safe to repeat.
   const session = await getStripe().checkout.sessions.retrieve(sessionId, {
-    expand: ["line_items"],
+    expand: ["line_items.data.price.product"],
   })
+
+  // Subtract sold units from the right location in the inventory sheet.
+  // If this throws, Stripe retries the webhook later; the sheet skips orders
+  // it has already logged, so stock is never subtracted twice.
+  const fulfillment = session.metadata?.fulfillment === "ship" ? "ship" : "pickup"
+  const sold = (session.line_items?.data ?? [])
+    .map((li) => {
+      const product = li.price?.product as Stripe.Product | undefined
+      return { id: product?.metadata?.site_id ?? "", quantity: li.quantity ?? 0, name: li.description ?? "" }
+    })
+    .filter((i) => i.id)
+  await decrementStock(session.id, locationFor(fulfillment), sold)
 
   console.log(
     JSON.stringify({

@@ -3,6 +3,7 @@ import type Stripe from "stripe"
 import { getStripe } from "@/lib/stripe"
 import { products } from "@/lib/products"
 import { MAX_QTY_PER_ITEM, PICKUP, US_SHIPPING, type Fulfillment } from "@/lib/checkout-config"
+import { getInventory, locationFor, maxOrderable } from "@/lib/inventory"
 
 export const runtime = "nodejs"
 
@@ -35,6 +36,26 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Invalid cart item" }, { status: 400 })
     }
     qtyById.set(id, Math.min((qtyById.get(id) ?? 0) + qty, MAX_QTY_PER_ITEM))
+  }
+
+  // Check availability/stock for where the order will be fulfilled.
+  const location = locationFor(fulfillment)
+  const inventory = await getInventory()
+  const unavailable: string[] = []
+  for (const [id, quantity] of qtyById) {
+    const max = maxOrderable(inventory, id, location)
+    if (quantity > max) {
+      const [productId, weight] = id.split("-")
+      const name = products.find((p) => p.id === productId)?.name ?? id
+      unavailable.push(`${name}${weight ? ` (${weight})` : ""}${max > 0 ? ` — only ${max} left` : ""}`)
+    }
+  }
+  if (unavailable.length) {
+    const where = location === "us" ? "for US shipping" : "for pickup in Huaraz"
+    return NextResponse.json(
+      { error: `Not available ${where}: ${unavailable.join(", ")}`, unavailable },
+      { status: 409 },
+    )
   }
 
   const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = []
