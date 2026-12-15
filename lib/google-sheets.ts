@@ -18,15 +18,41 @@ export function sheetsConfigured(): boolean {
   )
 }
 
-const b64url = (input: string | Buffer) =>
+/**
+ * Accepts GOOGLE_PRIVATE_KEY pasted in any of the usual ways: the private_key
+ * value with or without quotes/comma, with "\n" text or real line breaks or
+ * spaces, or even the whole JSON key file. Rebuilds a clean PEM key from it.
+ */
+function credentials(): { email: string; key: string } {
+  let raw = (process.env.GOOGLE_PRIVATE_KEY ?? "").trim()
+  let email = (process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL ?? "").trim()
+
+  if (raw.startsWith("{")) {
+    try {
+      const json = JSON.parse(raw)
+      raw = json.private_key ?? raw
+      email = email || json.client_email
+    } catch {
+      // not valid JSON; fall through and extract the key text below
+    }
+  }
+
+  const body = raw
+    .replace(/\\n/g, "\n")
+    .replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----/g, "")
+    .replace(/[^A-Za-z0-9+/=]/g, "") // drop quotes, commas, spaces, line breaks
+  const lines = body.match(/.{1,64}/g) ?? []
+  const key = `-----BEGIN PRIVATE KEY-----\n${lines.join("\n")}\n-----END PRIVATE KEY-----\n`
+  return { email, key }
+}
+
+const b64url =(input: string | Buffer) =>
   Buffer.from(input).toString("base64").replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_")
 
 async function accessToken(): Promise<string> {
   if (cached && cached.expires > Date.now() + 60_000) return cached.token
 
-  const email = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL!
-  // Vercel stores the key's line breaks as "\n" text; turn them back into newlines.
-  const key = process.env.GOOGLE_PRIVATE_KEY!.replace(/\\n/g, "\n")
+  const { email, key } = credentials()
   const now = Math.floor(Date.now() / 1000)
   const header = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }))
   const claims = b64url(JSON.stringify({ iss: email, scope: SCOPE, aud: TOKEN_URL, iat: now, exp: now + 3600 }))
