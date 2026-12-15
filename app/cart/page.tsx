@@ -17,6 +17,7 @@ export default function CartPage() {
   const { language } = useLanguage()
   const showPEN = language === "es"
   const [fulfillment, setFulfillment] = useState<Fulfillment>("pickup")
+  const [waOption, setWaOption] = useState<"pickup" | "peru">("pickup")
   const [cardLoading, setCardLoading] = useState(false)
   const [cardError, setCardError] = useState<string | null>(null)
 
@@ -44,7 +45,7 @@ export default function CartPage() {
     for (const loc of ["peru", "us"] as const) {
       const max = limitFor(id, loc)
       if (qty <= max) continue
-      const where = loc === "us" ? (showPEN ? "envío en EE. UU." : "US shipping") : showPEN ? "Huaraz" : "Huaraz pickup"
+      const where = loc === "us" ? (showPEN ? "envío en EE. UU." : "US shipping") : showPEN ? "pedidos en Perú" : "orders in Peru"
       notes.push(
         max === 0
           ? showPEN ? `No disponible para ${where}` : `Not available for ${where}`
@@ -81,10 +82,17 @@ export default function CartPage() {
       (item) => `• ${item.name} x${item.quantity} — ${showPEN ? toPEN(item.pricePEN * item.quantity) : `$${(item.price * item.quantity).toFixed(2)}`}`
     )
     const total = showPEN ? toPEN(totalPricePEN) : `$${totalPrice.toFixed(2)}`
+    const intro =
+      waOption === "peru"
+        ? showPEN
+          ? "¡Hola! Quisiera hacer un pedido con envío dentro del Perú (pago con Yape). Mi dirección de envío es:"
+          : "Hi! I'd like to place an order shipped within Peru (I'll pay with Yape). My shipping address is:"
+        : showPEN
+          ? "¡Hola! Quisiera hacer un pedido para recoger en Huaraz (pago al recoger o con Yape):"
+          : "Hi! I'd like to place an order for pickup in Huaraz (I'll pay in person or with Yape):"
     const message = [
-      showPEN
-        ? "¡Hola! Quisiera hacer un pedido para recoger en Huaraz (pago al recoger o con Yape):"
-        : "Hi! I'd like to place an order for pickup in Huaraz (I'll pay in person or with Yape):",
+      intro,
+      ...(waOption === "peru" ? ["", showPEN ? "[escribe tu dirección aquí]" : "[write your address here]"] : []),
       "",
       ...lines,
       "",
@@ -275,11 +283,28 @@ export default function CartPage() {
             <p className="font-display font-bold text-sm mb-1" style={{ color: "#F7F2E4" }}>
               {showPEN ? "O pide por WhatsApp" : "Or order on WhatsApp"}
             </p>
-            <p className="text-xs mb-3 opacity-50 font-display" style={{ color: "#F7F2E4" }}>
-              {showPEN
-                ? "Recojo en Huaraz. Paga al recoger o con Yape."
-                : "Pickup in Huaraz. Pay in person or with Yape."}
-            </p>
+            <div className="grid grid-cols-2 gap-2 my-3" role="radiogroup">
+              {([
+                ["pickup", showPEN ? "Recojo en Huaraz" : "Pickup in Huaraz", showPEN ? "Paga al recoger o con Yape" : "Pay in person or with Yape"],
+                ["peru", showPEN ? "Envío dentro del Perú" : "Ship within Peru", showPEN ? "Paga con Yape · envío se cotiza por WhatsApp" : "Pay with Yape · shipping quoted on WhatsApp"],
+              ] as const).map(([value, label, note]) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={waOption === value}
+                  onClick={() => setWaOption(value)}
+                  className="rounded-lg px-3 py-2 text-left transition-colors"
+                  style={{
+                    border: `1.5px solid ${waOption === value ? "#f5c200" : "rgba(247,242,228,0.25)"}`,
+                    color: "#F7F2E4",
+                  }}
+                >
+                  <span className="block font-display font-bold text-sm">{label}</span>
+                  <span className="block text-xs opacity-60">{note}</span>
+                </button>
+              ))}
+            </div>
             <Button
               size="lg"
               variant="outline"
