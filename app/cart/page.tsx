@@ -216,7 +216,15 @@ export default function CartPage() {
             <div className="grid grid-cols-2 gap-2 mb-3" role="radiogroup">
               {([
                 ["pickup", showPEN ? "Recojo en Huaraz" : "Pickup in Huaraz", showPEN ? "Gratis" : "Free"],
-                ["ship", showPEN ? "Envío en EE. UU." : "Ship within the US", `+$${(US_SHIPPING.amountCents / 100).toFixed(2)}`],
+                [
+                  "ship",
+                  showPEN ? "Envío en EE. UU." : "Ship within the US",
+                  totalPrice * 100 >= US_SHIPPING.freeOverCents
+                    ? showPEN ? "Gratis (pedido de $50+)" : "Free (order $50+)"
+                    : showPEN
+                      ? `+$${(US_SHIPPING.amountCents / 100).toFixed(2)} · gratis desde $${US_SHIPPING.freeOverCents / 100}`
+                      : `+$${(US_SHIPPING.amountCents / 100).toFixed(2)} · free on orders $${US_SHIPPING.freeOverCents / 100}+`,
+                ],
               ] as const).map(([value, label, note]) => (
                 <button
                   key={value}

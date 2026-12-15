@@ -99,14 +99,27 @@ export async function POST(req: Request) {
     cancel_url: `${origin}/cart`,
   }
 
+  // Product subtotal in cents, for the free-shipping threshold.
+  const subtotalCents = lineItems.reduce(
+    (sum, li) => sum + (li.price_data?.unit_amount ?? 0) * (li.quantity ?? 0),
+    0,
+  )
+  const freeShipping = subtotalCents >= US_SHIPPING.freeOverCents
+
   if (fulfillment === "ship") {
     params.shipping_address_collection = { allowed_countries: ["US"] }
     params.shipping_options = [
       {
         shipping_rate_data: {
           type: "fixed_amount",
-          display_name: spanish ? US_SHIPPING.labelEs : US_SHIPPING.label,
-          fixed_amount: { amount: US_SHIPPING.amountCents, currency: "usd" },
+          display_name: freeShipping
+            ? spanish
+              ? "Envío gratis en EE. UU."
+              : "Free US shipping"
+            : spanish
+              ? US_SHIPPING.labelEs
+              : US_SHIPPING.label,
+          fixed_amount: { amount: freeShipping ? 0 : US_SHIPPING.amountCents, currency: "usd" },
           delivery_estimate: {
             minimum: { unit: "business_day", value: US_SHIPPING.minDays },
             maximum: { unit: "business_day", value: US_SHIPPING.maxDays },
