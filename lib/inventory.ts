@@ -93,7 +93,11 @@ export async function getInventory(): Promise<Inventory | null> {
   } catch (err) {
     console.error("Inventory sheet unavailable", err)
     const msg = err instanceof Error ? err.message : String(err)
-    inventoryStatus = { ok: false, detail: msg.replace(/-----BEGIN[\s\S]*?-----END[^-]*-----/g, "[key]").slice(0, 300) }
+    const who = (process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL ?? "").trim()
+    inventoryStatus = {
+      ok: false,
+      detail: `${msg.replace(/-----BEGIN[\s\S]*?-----END[^-]*-----/g, "[key]").slice(0, 300)} (email setting: "${who}")`,
+    }
     return null
   }
 }

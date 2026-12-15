@@ -31,7 +31,8 @@ function credentials(): { email: string; key: string } {
     try {
       const json = JSON.parse(raw)
       raw = json.private_key ?? raw
-      email = email || json.client_email
+      // The key file's own email always matches its key, so prefer it.
+      email = json.client_email || email
     } catch {
       // not valid JSON; fall through and extract the key text below
     }
