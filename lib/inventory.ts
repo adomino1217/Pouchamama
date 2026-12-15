@@ -72,16 +72,28 @@ function parse(values: Cell[][]): { cols: Columns; rows: { row: number; data: In
 
 let cache: { at: number; inv: Inventory } | null = null
 
+/** Why the last read worked or not, for the /api/availability status line. */
+export let inventoryStatus: { ok: boolean; detail: string } = { ok: false, detail: "not read yet" }
+
 export async function getInventory(): Promise<Inventory | null> {
-  if (!sheetsConfigured()) return null
+  if (!sheetsConfigured()) {
+    const missing = ["GOOGLE_SERVICE_ACCOUNT_EMAIL", "GOOGLE_PRIVATE_KEY", "INVENTORY_SHEET_ID"].filter(
+      (k) => !process.env[k],
+    )
+    inventoryStatus = { ok: false, detail: `not configured: missing ${missing.join(", ")}` }
+    return null
+  }
   if (cache && Date.now() - cache.at < CACHE_MS) return cache.inv
   try {
     const { rows } = parse(await getValues(`${INVENTORY_TAB}!A1:Z500`))
     const inv: Inventory = new Map(rows.map(({ data }) => [data.id, data]))
     cache = { at: Date.now(), inv }
+    inventoryStatus = { ok: true, detail: `read ${inv.size} rows` }
     return inv
   } catch (err) {
     console.error("Inventory sheet unavailable", err)
+    const msg = err instanceof Error ? err.message : String(err)
+    inventoryStatus = { ok: false, detail: msg.replace(/-----BEGIN[\s\S]*?-----END[^-]*-----/g, "[key]").slice(0, 300) }
     return null
   }
 }

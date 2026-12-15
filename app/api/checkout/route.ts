@@ -90,6 +90,8 @@ export async function POST(req: Request) {
     // Link etc. from your Dashboard settings.
     phone_number_collection: { enabled: true },
     allow_promotion_codes: true,
+    // Charge online orders in USD only (no automatic conversion to soles etc.).
+    adaptive_pricing: { enabled: false },
     locale: spanish ? "es" : "auto",
     metadata: { fulfillment },
     payment_intent_data: { metadata: { fulfillment } },

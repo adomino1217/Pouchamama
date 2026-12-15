@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { canonicalId, getInventory, maxOrderable } from "@/lib/inventory"
+import { canonicalId, getInventory, inventoryStatus, maxOrderable } from "@/lib/inventory"
 
 export const runtime = "nodejs"
 
@@ -19,5 +19,8 @@ export async function GET(req: Request) {
     const peru = maxOrderable(inv, canonicalId(id), "peru")
     items[id] = { us: Number.isFinite(us) ? us : null, peru: Number.isFinite(peru) ? peru : null }
   }
-  return NextResponse.json({ items }, { headers: { "Cache-Control": "no-store" } })
+  return NextResponse.json(
+    { items, sheet: inventoryStatus },
+    { headers: { "Cache-Control": "no-store" } },
+  )
 }
